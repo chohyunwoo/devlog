@@ -206,9 +206,9 @@ TIL 페이지 → API 연동 → 리뷰 → PR
 
 | 구분 | 엔드포인트 |
 |------|-----------|
-| 공개 (인증 불필요) | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/posts`, `GET /api/posts/**` |
+| 공개 (인증 불필요) | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/posts`, `GET /api/posts/**` (댓글 목록 `GET /api/posts/{postId}/comments` 포함) |
 | 인증 필수 | 나머지 모든 `/api/**` |
-| 본인만 접근 | `PUT /api/posts/{id}`, `DELETE /api/posts/{id}`, 모든 `/api/dev-notes/**` |
+| 본인만 접근 | `PUT /api/posts/{id}`, `DELETE /api/posts/{id}`, `PUT /api/comments/{id}`, `DELETE /api/comments/{id}`, 모든 `/api/dev-notes/**` |
 
 #### 공통 에러 응답 포맷
 
@@ -233,8 +233,9 @@ TIL 페이지 → API 연동 → 리뷰 → PR
 | 400 | `INVALID_PARAMETER` | path variable 타입 불일치 |
 | 401 | (empty body) | 인증 필요 엔드포인트에 토큰 없음/무효 (`HttpStatusEntryPoint`) |
 | 401 | `AUTHENTICATION_FAILED` | 로그인 실패 (이메일/비밀번호 불일치) |
-| 403 | `FORBIDDEN` | Post 작성자가 아닌 사용자가 수정·삭제 시도 |
+| 403 | `FORBIDDEN` | Post/Comment 작성자가 아닌 사용자가 수정·삭제 시도 |
 | 404 | `POST_NOT_FOUND` | 포스트 없음 |
+| 404 | `COMMENT_NOT_FOUND` | 댓글 없음 |
 | 404 | `DEV_NOTE_NOT_FOUND` | 개발 일기 없음 또는 타인 소유 (존재 은닉) |
 | 409 | `DUPLICATE_EMAIL` | 이메일 중복 |
 | 409 | `DUPLICATE_NICKNAME` | 닉네임 중복 |
@@ -414,7 +415,66 @@ TIL 페이지 → API 연동 → 리뷰 → PR
 
 ---
 
-### 10.4 개발 일기 API (`/api/dev-notes`)
+### 10.4 댓글 API (`/api/posts/{postId}/comments`, `/api/comments/{commentId}`)
+
+Post에 달린 댓글. 목록/작성은 포스트 하위 경로, 수정/삭제는 최상위 `/api/comments/{commentId}` 경로를 사용한다.
+읽기는 누구나(Post 읽기와 동일), 쓰기는 인증 + 작성자 본인만.
+
+#### `POST /api/posts/{postId}/comments` — 댓글 작성
+
+- **인증**: 필수 (Bearer)
+- **요청**
+
+  ```json
+  {
+    "content": "좋은 글 감사합니다!"
+  }
+  ```
+
+  | 필드 | 제약 |
+  |------|------|
+  | `content` | `@NotBlank @Size(max=1000)` |
+
+- **성공 응답** — `201 Created` (`CommentResponse`)
+
+  ```json
+  {
+    "id": 3,
+    "content": "좋은 글 감사합니다!",
+    "author": { "id": 1, "nickname": "devuser" },
+    "postId": 42,
+    "createdAt": "2026-04-13T10:20:30",
+    "updatedAt": "2026-04-13T10:20:30"
+  }
+  ```
+
+- **에러**: `400 INVALID_REQUEST`, `401`, `404 POST_NOT_FOUND`
+
+#### `GET /api/posts/{postId}/comments` — 댓글 목록 (공개)
+
+- **인증**: 불필요
+- **쿼리 파라미터**: `page`, `size`, `sort` (기본 `createdAt,asc` — 작성 순서대로 노출)
+- **성공 응답** — `200 OK` (`PageResponse<CommentResponse>`, 스키마는 위 `CommentResponse`와 동일)
+- **에러**: `404 POST_NOT_FOUND`, `400 INVALID_PARAMETER` (postId 가 숫자 아님)
+
+#### `PUT /api/comments/{commentId}` — 댓글 수정
+
+- **인증**: 필수
+- **권한**: 작성자 본인만
+- **요청**: `CommentCreateRequest` 와 동일 스키마 (`CommentUpdateRequest`)
+- **성공 응답** — `200 OK` (`CommentResponse`, `updatedAt` 즉시 갱신)
+- **에러**: `400`, `401`, `403 FORBIDDEN`, `404 COMMENT_NOT_FOUND`
+
+#### `DELETE /api/comments/{commentId}` — 댓글 삭제
+
+- **인증**: 필수
+- **권한**: 작성자 본인만
+- **성공 응답** — `204 No Content` (body 없음)
+- **에러**: `401`, `403 FORBIDDEN`, `404 COMMENT_NOT_FOUND`
+
+---
+
+### 10.5 개발 일기 API (`/api/dev-notes`)
 
 **비공개 전용** — 모든 엔드포인트가 인증 필수이며, 본인 소유 노트만 조회·수정·삭제 가능.
 타인 소유 노트 접근 시 **`404 DEV_NOTE_NOT_FOUND`** 반환 (존재 은닉, `403` 분기 없음).
@@ -500,7 +560,7 @@ TIL 페이지 → API 연동 → 리뷰 → PR
 
 ---
 
-### 10.5 이월된 보안·설계 이슈
+### 10.6 이월된 보안·설계 이슈
 
 아래 항목은 현재 코드에서 **의도적으로 이월**된 상태입니다. 새 기능을 붙이기 전에 관련 영역에 해당하는지 먼저 확인할 것.
 

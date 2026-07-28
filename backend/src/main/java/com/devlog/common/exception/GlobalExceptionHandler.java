@@ -40,6 +40,22 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("FORBIDDEN", "작성자만 수정·삭제할 수 있습니다."));
     }
 
+    @ExceptionHandler(CommentNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleCommentNotFound(CommentNotFoundException e) {
+        log.warn("Comment not found");
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(ErrorResponse.of("COMMENT_NOT_FOUND", "요청한 댓글을 찾을 수 없습니다."));
+    }
+
+    @ExceptionHandler(CommentAccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleCommentAccessDenied(CommentAccessDeniedException e) {
+        log.warn("Comment access denied: not the author");
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of("FORBIDDEN", "작성자만 수정·삭제할 수 있습니다."));
+    }
+
     @ExceptionHandler(DevNoteNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleDevNoteNotFound(DevNoteNotFoundException e) {
         log.warn("DevNote not found or not owned");
